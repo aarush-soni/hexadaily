@@ -1,0 +1,1 @@
+# Add your AdMob line with: bash adsline.sh
