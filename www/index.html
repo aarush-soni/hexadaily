@@ -48,6 +48,10 @@ h3{margin:26px 0 12px;font-size:15px;color:var(--mut)}
 #spn{font-size:38px;font-weight:900;letter-spacing:-.04em;background:var(--g);-webkit-background-clip:text;background-clip:text;color:transparent}#spn span{display:inline-block;opacity:0;transform:translateY(16px);animation:up .5s forwards}
 #sp p{color:var(--mut);opacity:0;animation:up .6s 2.2s forwards}
 @keyframes dr{to{stroke-dashoffset:0}}@keyframes po{to{opacity:1;transform:none}}@keyframes up{to{opacity:1;transform:none}}
+.ts{position:fixed;left:16px;right:16px;bottom:96px;background:#000d;border:1px solid #ffffff22;padding:12px 14px;border-radius:14px;z-index:8;font-size:13px;text-align:center}
+.mg{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.mc{aspect-ratio:1;border-radius:16px;background:linear-gradient(#5c1520,#3a0d14);font-size:30px;color:#ffffff40}.mc.fl{background:#3a2a1a;color:#fff}.mc.mt{background:#14935f33;box-shadow:inset 0 0 0 2px #14935f;color:#fff}
+.tm{height:6px;background:#ffffff14;border-radius:9px;overflow:hidden;margin-bottom:18px}.tm i{display:block;height:100%;background:var(--g);animation:tmr 8s linear forwards}@keyframes tmr{from{width:100%}to{width:0}}
+.chips{display:flex;gap:8px;margin-bottom:12px}.chips button{flex:1;padding:10px 4px;border-radius:14px;background:var(--cd);font-size:13px;color:var(--mut)}.chips .on{background:var(--g);color:#fff}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}}
 </style></head><body>
 <div id="sp"><div class="sw"><svg viewBox="0 0 100 100"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5A4A"/><stop offset="1" stop-color="#8A0A18"/></linearGradient></defs><polygon pathLength="100" points="50,3 91,26 91,74 50,97 9,74 9,26"/></svg><div id="splg"></div></div><div id="spn"></div><p>Train your brain, daily</p></div>
@@ -59,31 +63,47 @@ const L=s=>`<span class="lg" style="width:${s}px;height:${s}px"><img src="logo.p
 // ---------- ADS (AdMob via Capacitor). Test IDs by default: replace and set test:false before Play Store release.
 const AD={test:false,banner:'ca-app-pub-2630987439326627/6183195469',inter:'ca-app-pub-2630987439326627/4952060181',reward:'ca-app-pub-2630987439326627/9821243486'};
 const A=window.Capacitor&&(Capacitor.Plugins&&Capacitor.Plugins.AdMob||(Capacitor.registerPlugin&&Capacitor.registerPlugin('AdMob')));let bnOn=0,bnInit=0;
-async function adInit(){if(!A)return;try{await A.initialize({initializeForTesting:AD.test});bnInit=1;bn(1)}catch(e){}}
-async function bn(on){if(!A||!bnInit||on==bnOn)return;bnOn=on;try{on?await A.showBanner({adId:AD.banner,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:AD.test}):await A.removeBanner()}catch(e){bnOn=0}}
-async function inter(){if(!A)return;try{await A.prepareInterstitial({adId:AD.inter,isTesting:AD.test});await A.showInterstitial()}catch(e){}}
-async function reward(){if(!A)return true;try{await A.prepareRewardVideoAd({adId:AD.reward,isTesting:AD.test});return !!(await A.showRewardVideoAd())}catch(e){return false}}
+let adP=null,adStat='not started',SPL=1;
+function toast(t){const e=document.createElement('div');e.className='ts';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),4500)}
+const em=e=>String((e&&(e.message||e.code))||e).slice(0,70);
+function adInit(){if(!A)return Promise.resolve(0);return adP||(adP=(async()=>{try{await A.initialize({initializeForTesting:AD.test});bnInit=1;adStat='ready';if(A.addListener){A.addListener('bannerAdFailedToLoad',e=>{adStat='banner failed: '+em(e);bnOn=0;setTimeout(()=>bn(1),45000)});A.addListener('bannerAdLoaded',()=>{adStat='banner showing'})}return 1}catch(e){adStat='init failed: '+em(e);adP=null;return 0}})())}
+async function bn(on){if(!A||on==bnOn||(SPL&&on))return;if(!await adInit())return;bnOn=on;try{on?await A.showBanner({adId:AD.banner,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0,isTesting:AD.test}):await A.removeBanner()}catch(e){bnOn=0;adStat='banner error: '+em(e)}}
+async function inter(){if(!A||!await adInit())return;try{await A.prepareInterstitial({adId:AD.inter,isTesting:AD.test});await A.showInterstitial()}catch(e){adStat='interstitial: '+em(e)}}
+async function reward(){if(!A)return 1;if(!await adInit()){toast('Ads unavailable right now. Reward on us!');return 1}try{await A.prepareRewardVideoAd({adId:AD.reward,isTesting:AD.test});return !!(await A.showRewardVideoAd())}catch(e){adStat='reward: '+em(e);toast('No ad ready right now. Reward on us!');return 1}}
 // ---------- STATE
 const today=()=>new Date().toLocaleDateString('en-CA'),yday=()=>new Date(Date.now()-864e5).toLocaleDateString('en-CA');
 let S={xp:0,streak:0,best:0,last:'',hist:{},ach:{},rounds:0,correct:0,total:0,perfect:0};try{Object.assign(S,JSON.parse(localStorage.hd||'{}'))}catch(e){}
-const save=()=>{try{localStorage.hd=JSON.stringify(S)}catch(e){}},live=()=>S.last==today()||S.last==yday()?S.streak:0,lvl=()=>Math.floor(S.xp/100)+1;
-const AC=[['first','🌱','First steps','Finish a round',s=>s.rounds>=1],['s3','🔥','On fire','3-day streak',s=>s.best>=3],['s7','⚡','Week warrior','7-day streak',s=>s.best>=7],['s30','👑','Unstoppable','30-day streak',s=>s.best>=30],['c100','🎯','Sharp mind','100 correct answers',s=>s.correct>=100],['pf','💎','Flawless','Perfect round',s=>s.perfect>=1],['l5','🚀','Level 5','Reach level 5',s=>s.xp>=400],['r10','🏋️','Regular','Finish 10 rounds',s=>s.rounds>=10]];
+S.mc=S.mc||{};const T=['Rookie','Thinker','Sharp','Genius','Grandmaster'];const save=()=>{try{localStorage.hd=JSON.stringify(S)}catch(e){}},live=()=>S.last==today()||S.last==yday()?S.streak:0,lvl=()=>Math.floor(S.xp/100)+1;
+const AC=[['first','🌱','First steps','Finish a round',s=>s.rounds>=1],['s3','🔥','On fire','3-day streak',s=>s.best>=3],['s7','⚡','Week warrior','7-day streak',s=>s.best>=7],['s30','👑','Unstoppable','30-day streak',s=>s.best>=30],['c100','🎯','Sharp mind','100 correct answers',s=>s.correct>=100],['pf','💎','Flawless','Perfect round',s=>s.perfect>=1],['l5','🚀','Level 5','Reach level 5',s=>s.xp>=400],['r10','🏋️','Regular','Finish 10 rounds',s=>s.rounds>=10],['mx','⚡','Mathlete','20 Math Blitz answers',s=>(s.mc.math||0)>=20],['me','🃏','Elephant','Clear 5 memory boards',s=>(s.mc.mem||0)>=5],['hd','🦁','Brave','Perfect round on Hard',s=>(s.hardp||0)>=1],['l10','🧠','Level 10','Reach level 10',s=>s.xp>=900]];
 // ---------- PUZZLES
 function rng(k){let h=1779033703^k.length;for(let i=0;i<k.length;i++){h=Math.imul(h^k.charCodeAt(i),3432918353);h=h<<13|h>>>19}let a=h;return()=>{a=a+1831565813|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const ri=(r,a,b)=>a+Math.floor(r()*(b-a+1)),sh=(r,a)=>{a=[...a];for(let i=a.length;i>1;){const j=Math.floor(r()*i--);[a[i],a[j]]=[a[j],a[i]]}return a};
-function gNum(r){const t=ri(r,0,3);let s=[];
-if(t==0){const a=ri(r,1,20),d=ri(r,2,9);for(let i=0;i<6;i++)s.push(a+d*i)}
-else if(t==1){const a=ri(r,1,4),m=ri(r,2,3);for(let i=0;i<6;i++)s.push(a*m**i)}
-else if(t==2){let a=ri(r,1,9),d=ri(r,1,3);for(let i=0;i<6;i++){s.push(a);a+=d;d++}}
-else{let a=ri(r,1,5),b=ri(r,2,6);for(let i=0;i<6;i++){s.push(a);[a,b]=[b,a+b]}}
-const h=ri(r,3,5),ans=s[h],o=new Set([ans]);while(o.size<4){const v=ans+ri(r,-7,7);if(v>0)o.add(v)}
+let D=0,PD=0,TM=0,ms;
+function gNum(r){const t=ri(r,0,D?4:3),k=1+D*2;let s=[];
+if(t==0){const a=ri(r,1,20*k),d=ri(r,2,9*k);for(let i=0;i<6;i++)s.push(a+d*i)}
+else if(t==1){const a=ri(r,1,4),m=ri(r,2,3+(D>1?1:0));for(let i=0;i<6;i++)s.push(a*m**i)}
+else if(t==2){let a=ri(r,1,9*k),d=ri(r,1,3+D);for(let i=0;i<6;i++){s.push(a);a+=d;d+=D>1?2:1}}
+else if(t==3){let a=ri(r,1,5*k),b=ri(r,2,6*k);for(let i=0;i<6;i++){s.push(a);[a,b]=[b,a+b]}}
+else{const a=ri(r,1,20),d=ri(r,2,6),b=ri(r,30,60),e=ri(r,2,8);for(let i=0;i<6;i++)s.push(i%2?b-e*(i>>1):a+d*(i>>1))}
+const h=ri(r,3,5),ans=s[h],o=new Set([ans]),w=7+D*6;while(o.size<4){const v=ans+ri(r,-w,w);if(v>0)o.add(v)}
 return{m:'Number Logic',p:'What number completes the sequence?',b:`<div class="seq">${s.map((v,i)=>i==h?'?':v).join(' , ')}</div>`,o:sh(r,[...o]).map(v=>({h:v,ok:v==ans}))}}
-const W='planet garden bridge castle rocket silver jungle puzzle winter island ladder pencil market monkey dragon button forest guitar candle mirror summer orange pirate rabbit window anchor breeze cactus desert engine flower galaxy hammer jacket kitten'.split(' ');
-function gWord(r){const w=W[ri(r,0,W.length-1)];let l;do l=sh(r,w.split(''));while(l.join('')==w);return{m:'Word Scramble',p:'Unscramble the word',w,l,word:1}}
+function gMath(r){const a=ri(r,2,20+D*20),b=ri(r,2,12),c=ri(r,2,9),f=ri(r,0,1);let e,v;
+if(D==0){e=f?`${a} + ${b}`:`${a+b} − ${b}`;v=f?a+b:a}
+else if(D==1){e=f?`${b} × ${c}`:`${a} + ${b} + ${c}`;v=f?b*c:a+b+c}
+else{e=f?`${b} × ${c} + ${a}`:`${a} × ${c} − ${b}`;v=f?b*c+a:a*c-b}
+const o=new Set([v]),w=5+D*5;while(o.size<4){const x=v+ri(r,-w,w);if(x>0)o.add(x)}
+return{m:'Math Blitz',p:'Quick! Solve it',timed:1,b:`<div class="seq">${e} = ?</div>`,o:sh(r,[...o]).map(x=>({h:x,ok:x==v}))}}
+const EM=['🍎','🚀','🎸','🐙','🌵','💎','🔥','🍕','🦊','⚡','🎲','🌙'];
+function gMem(r){const n=4+2*D,e=sh(r,EM).slice(0,n);return{m:'Memory Match',p:'Match all the pairs',mem:1,c:sh(r,e.concat(e)),n}}
+function mdraw(){$('#mg').innerHTML=wd.c.map((c,i)=>{const sh=ms.m.has(i),fl=ms.f.includes(i);return`<button class="mc ${sh?'mt':fl?'fl':''}" onclick="mt(${i})">${sh||fl?c:'⬢'}</button>`}).join('')}
+function mt(i){if(ms.lock||ms.f.includes(i)||ms.m.has(i))return;ms.f.push(i);mdraw();if(ms.f.length==2){const[a,b]=ms.f;if(wd.c[a]==wd.c[b]){ms.m.add(a);ms.m.add(b);ms.f=[];mdraw();if(ms.m.size==wd.c.length){ms.lock=1;res(ms.bad<=wd.n)}}else{ms.bad++;ms.lock=1;setTimeout(()=>{ms.f=[];ms.lock=0;mdraw()},700)}}}
+const W='tiger apple chair river cloud storm planet garden bridge castle rocket silver jungle puzzle winter island ladder pencil market monkey dragon button forest guitar candle mirror summer orange pirate rabbit window anchor breeze cactus desert engine flower galaxy hammer jacket kitten library picture mystery balance victory dolphin chicken harvest thunder horizon journey kingdom network chapter diamond fortune glacier lantern monster penguin'.split(' ');
+function gWord(r){const p=W.filter(w=>D==0?w.length<=6:D==1?w.length>=6&&w.length<=7:w.length>=7),w=p[ri(r,0,p.length-1)];let l;do l=sh(r,w.split(''));while(l.join('')==w);return{m:'Word Scramble',p:'Unscramble the word',w,l,word:1}}
 const SH=['●','■','▲','◆','★','⬢'],CL=['#FF4D55','#F7F2F3','#FFC857','#3EF2D0'],tk=t=>`<span class="tk" style="color:${t[1]}">${t[0]}</span>`;
-function gPat(r){const n=ri(r,2,3),ss=sh(r,SH),cy=[];for(let i=0;i<n;i++)cy.push([ss[i],CL[ri(r,0,3)]]);
-const a=cy[6%n],o=new Map([[a.join(),a]]);while(o.size<4){const t=ri(r,0,1)?[a[0],CL[ri(r,0,3)]]:[SH[ri(r,0,5)],ri(r,0,1)?a[1]:CL[ri(r,0,3)]];o.set(t.join(),t)}
-return{m:'Pattern Recognition',p:'Which one comes next?',b:`<div class="seq">${cy.concat(cy,cy).slice(0,6).map(tk).join('')}<span class="tk">?</span></div>`,o:sh(r,[...o.values()]).map(t=>({h:tk(t),ok:t.join()==a.join()}))}}
+function gPat(r){const n=D==0?ri(r,2,3):D==1?3:ri(r,3,4),ss=sh(r,SH),cy=[];for(let i=0;i<n;i++)cy.push([ss[i],CL[ri(r,0,3)]]);
+const len=Math.max(6,n*2),a=cy[len%n],o=new Map([[a.join(),a]]);while(o.size<4){const t=ri(r,0,1)?[a[0],CL[ri(r,0,3)]]:[SH[ri(r,0,5)],ri(r,0,1)?a[1]:CL[ri(r,0,3)]];o.set(t.join(),t)}
+const sq=[];for(let i=0;i<len;i++)sq.push(cy[i%n]);
+return{m:'Pattern Recognition',p:'Which one comes next?',b:`<div class="seq">${sq.map(tk).join('')}<span class="tk">?</span></div>`,o:sh(r,[...o.values()]).map(t=>({h:tk(t),ok:t.join()==a.join()}))}}
 const TB=`Science|Which planet is known as the Red Planet?|Mars|Venus|Jupiter|Mercury
 Science|Which gas do plants absorb from the air?|Carbon dioxide|Oxygen|Nitrogen|Helium
 Science|How many bones does an adult human have?|206|180|250|312
@@ -107,37 +127,50 @@ Tech|Which company makes Android?|Google|Apple|Nokia|Intel
 Tech|What does CPU stand for?|Central Processing Unit|Core Power Unit|Central Program Utility|Computer Primary Unit
 Tech|How many bits are in a byte?|8|4|16|10
 Tech|Which language runs in web browsers?|JavaScript|Python|C++|Swift
-Tech|Which of these is a web browser?|Firefox|Excel|Photoshop|Linux`.split('\n').map(l=>l.split('|'));let UT=new Set();
+Tech|Which of these is a web browser?|Firefox|Excel|Photoshop|Linux
+Science|What is the chemical symbol for gold?|Au|Ag|Gd|Go
+Science|Which planet has the most visible rings?|Saturn|Mars|Earth|Mercury
+Science|Which force pulls objects toward Earth?|Gravity|Magnetism|Friction|Inertia
+Geography|Which continent is the Sahara Desert on?|Africa|Asia|Australia|South America
+Geography|What is the longest river in South America?|Amazon|Orinoco|Parana|Nile
+Geography|Which country is shaped like a boot?|Italy|Spain|Greece|Portugal
+History|Which civilization built Machu Picchu?|Inca|Aztec|Maya|Olmec
+History|Who discovered penicillin?|Alexander Fleming|Louis Pasteur|Marie Curie|Isaac Newton
+History|In which country did the Olympics begin?|Greece|Italy|Egypt|France
+Tech|Besides Java, which language is official for Android apps?|Kotlin|Ruby|Perl|COBOL
+Tech|Which symbol starts a hashtag?|#|@|$|&
+Tech|What does Wi-Fi mainly provide?|Wireless internet|Electricity|Cable TV|Printing`.split('\n').map(l=>l.split('|'));let UT=new Set();
 function gTri(r){let i;do i=ri(r,0,TB.length-1);while(UT.has(i)&&UT.size<TB.length);UT.add(i);const t=TB[i];return{m:t[0]+' Trivia',p:t[1],b:'',o:sh(r,t.slice(2).map((v,j)=>({h:v,ok:!j})))}}
-const G={num:gNum,word:gWord,pat:gPat,tri:gTri},MD=[['num','🔢','Number Logic','Sequences & puzzles','#FF4D55'],['word','🔤','Word Scramble','Unscramble words','#FFC857'],['pat','🔷','Pattern','Spot what is next','#F7F2F3'],['tri','❓','Quick Trivia','4 categories','#FF8A4A']];
+const G={num:gNum,word:gWord,pat:gPat,tri:gTri,math:gMath,mem:gMem},MD=[['num','🔢','Number Logic','Sequences & puzzles','#FF4D55'],['word','🔤','Word Scramble','Unscramble words','#FFC857'],['pat','🔷','Pattern','Spot what is next','#F7F2F3'],['tri','❓','Quick Trivia','4 categories','#FF8A4A'],['math','⚡','Math Blitz','Beat the clock','#3EF2D0'],['mem','🃏','Memory Match','Flip and remember','#C77DFF']];
 // ---------- SCREENS
 const nav=a=>`<div class="nv">${[['home','🏠','Home'],['stats','📊','Stats'],['trophy','🏆','Trophies']].map(n=>`<button class="${a==n[0]?'on':''}" onclick="${n[0]}()"><b>${n[1]}</b>${n[2]}</button>`).join('')}</div>`;
 let Q,qi,sc,combo,xpg,isD,lock=0,LG=0,wasD=0,tl,an,wd;
-function home(back){if(back&&!wasD&&S.rounds%3==0&&S.rounds)inter();bn(1);const d=new Date(),done=S.last==today(),p=S.xp%100;
+function home(back){clearTimeout(TM);if(back&&!wasD&&S.rounds%3==0&&S.rounds)inter();bn(1);const d=new Date(),done=S.last==today(),p=S.xp%100;
 app.innerHTML=`<div class="hd"><div class="br">${L(36)}HexaDaily</div><div class="pill">🔥 ${live()}</div></div>
-<div class="lv">Level ${lvl()} · ${S.xp} XP<div><i style="width:${p}%"></i></div></div>
+<div class="lv">Level ${lvl()} · ${T[Math.min(4,(lvl()-1)/3|0)]} · ${S.xp} XP<div><i style="width:${p}%"></i></div></div>
 <div class="hero"><div class="hx"><div>${d.toLocaleDateString('en',{month:'short'})}<b>${d.getDate()}</b></div></div><div style="flex:1"><h2>${done?'Today is done':'Today’s challenge'}</h2><p>${done?'Come back tomorrow to keep your streak.':'8 quick puzzles · about 3 min'}</p><button class="cta" ${done?'disabled':''} onclick="daily()">${done?'Completed ✓':'Start'}</button></div></div>
-<h3>Practice · unlimited</h3><div class="gr">${MD.map(m=>`<button class="tl2" onclick="prac('${m[0]}')"><div class="hi" style="background:${m[4]}">${m[1]}</div>${m[2]}<br><small>${m[3]}</small></button>`).join('')}</div>${nav('home')}`}
-function daily(){const r=rng('hd'+today());UT=new Set();const o=['num','word','pat','tri'];start(o.concat(o).map(m=>G[m](r)),1)}
-function prac(m){UT=new Set();start(Array.from({length:5},()=>G[m](rng(''+Math.random()))),0)}
+<h3>Practice · unlimited</h3><div class="chips">${['Easy','Medium','Hard'].map((n,i)=>`<button class="${PD==i?'on':''}" onclick="PD=${i};home()">${n}${i?' · '+['','1.5','2'][i]+'× XP':''}</button>`).join('')}</div><div class="gr">${MD.map(m=>`<button class="tl2" onclick="prac('${m[0]}')"><div class="hi" style="background:${m[4]}">${m[1]}</div>${m[2]}<br><small>${m[3]}</small></button>`).join('')}</div>${nav('home')}`}
+const mk=(m,r)=>Object.assign(G[m](r),{k:m});
+function daily(){D=1;const r=rng('hd'+today());UT=new Set();start(['num','word','pat','tri','math','mem','pat','tri'].map(m=>mk(m,r)),1)}
+function prac(m){D=PD;UT=new Set();start(Array.from({length:m=='mem'?3:5},()=>mk(m,rng(''+Math.random()))),0)}
 function start(l,d){Q=l;qi=0;sc=0;combo=0;xpg=0;isD=d;lock=0;bn(0);q()}
-function q(){const x=Q[qi];app.innerHTML=`<div class="top"><button class="x" onclick="home()">✕</button><div class="bar"><i style="width:${qi/Q.length*100}%"></i></div><span>${qi+1}/${Q.length}</span></div><div class="qc"><span class="tag">${x.m}</span><h2>${x.p}</h2>${x.word?`<div class="sl" id="sl"></div><div class="tls" id="tl"></div><button class="hint" onclick="hint()">💡 Hint · watch an ad</button>`:x.b+`<div class="og">${x.o.map((o,i)=>`<button class="op ${String(o.h).length>14?'long':''}" onclick="pick(${i})">${o.h}</button>`).join('')}</div>`}</div>`;if(x.word){wd=x;tl=x.l;an=[];wdraw()}}
-function pick(i){if(lock)return;lock=1;const x=Q[qi],b=document.querySelectorAll('.op');b.forEach((e,j)=>x.o[j].ok&&e.classList.add('ok'));if(!x.o[i].ok)b[i].classList.add('no');res(x.o[i].ok)}
-function res(ok){navigator.vibrate&&navigator.vibrate(ok?20:[40,40,40]);if(ok){sc++;combo++;xpg+=10+Math.min(combo-1,4)*2}else combo=0;setTimeout(()=>{qi++;lock=0;qi>=Q.length?fin():q()},ok?650:1100)}
+function q(){const x=Q[qi];app.innerHTML=`<div class="top"><button class="x" onclick="home()">✕</button><div class="bar"><i style="width:${qi/Q.length*100}%"></i></div><span>${qi+1}/${Q.length}</span></div><div class="qc"><span class="tag">${x.m}</span><h2>${x.p}</h2>${x.mem?`<div class="mg" id="mg"></div>`:x.word?`<div class="sl" id="sl"></div><div class="tls" id="tl"></div><button class="hint" onclick="hint()">💡 Hint · watch an ad</button>`:(x.timed?'<div class="tm"><i></i></div>':'')+x.b+`<div class="og">${x.o.map((o,i)=>`<button class="op ${String(o.h).length>14?'long':''}" onclick="pick(${i})">${o.h}</button>`).join('')}</div>`}</div>`;clearTimeout(TM);if(x.word){wd=x;tl=x.l;an=[];wdraw()}if(x.mem){wd=x;ms={f:[],m:new Set(),bad:0,lock:0};mdraw()}if(x.timed)TM=setTimeout(()=>{if(!lock)pick(-1)},8000)}
+function pick(i){if(lock)return;lock=1;clearTimeout(TM);const x=Q[qi],b=document.querySelectorAll('.op');b.forEach((e,j)=>x.o[j].ok&&e.classList.add('ok'));const ok=i>=0&&x.o[i].ok;if(i>=0&&!ok)b[i].classList.add('no');res(ok)}
+function res(ok){navigator.vibrate&&navigator.vibrate(ok?20:[40,40,40]);if(ok){sc++;combo++;xpg+=Math.round((10+Math.min(combo-1,4)*2)*[1,1.5,2][D]);const k=Q[qi].k;S.mc[k]=(S.mc[k]||0)+1}else combo=0;setTimeout(()=>{qi++;lock=0;qi>=Q.length?fin():q()},ok?650:1100)}
 function wdraw(){$('#sl').innerHTML=wd.w.split('').map((_,i)=>`<b onclick="un(${i})">${an[i]!=null?tl[an[i]]:''}</b>`).join('');$('#tl').innerHTML=tl.map((c,i)=>`<button ${an.includes(i)?'disabled':''} onclick="tp(${i})">${c}</button>`).join('')}
 function tp(i){if(lock)return;an.push(i);wdraw();if(an.length==wd.w.length){const ok=an.map(k=>tl[k]).join('')==wd.w;lock=1;$('#sl').classList.add(ok?'ok':'no');if(!ok)$('#sl').innerHTML=wd.w.split('').map(c=>`<b>${c}</b>`).join('');res(ok)}}
 function un(i){if(lock)return;an.splice(i);wdraw()}
 async function hint(){if(lock||!(await reward()))return;an=[];const j=tl.findIndex(c=>c==wd.w[0]);an.push(j);wdraw()}
-function fin(){const n=Q.length;let bonus=0;wasD=isD&&S.last!=today();
+function fin(){const n=Q.length,l0=lvl();let bonus=0;wasD=isD&&S.last!=today();
 if(wasD){bonus=50;S.streak=S.last==yday()?S.streak+1:1;S.best=Math.max(S.best,S.streak);S.last=today()}
-const g=xpg+bonus;LG=g;S.xp+=g;S.rounds++;S.correct+=sc;S.total+=n;if(sc==n)S.perfect++;const h=S.hist[today()]||(S.hist[today()]={c:0,t:0,xp:0});h.c+=sc;h.t+=n;h.xp+=g;
+const g=xpg+bonus;LG=g;S.xp+=g;S.rounds++;S.correct+=sc;S.total+=n;if(sc==n){S.perfect++;if(D==2)S.hardp=(S.hardp||0)+1}const h=S.hist[today()]||(S.hist[today()]={c:0,t:0,xp:0});h.c+=sc;h.t+=n;h.xp+=g;
 const nw=[];AC.forEach(a=>{if(!S.ach[a[0]]&&a[4](S)){S.ach[a[0]]=1;nw.push(a)}});save();bn(1);
-app.innerHTML=`<div class="res"><div class="hx"><div>score<b>${sc}/${n}</b></div></div><h2>${sc==n?'Flawless!':sc>=n/2?'Nice work':'Keep training'}</h2><p>+${g} XP${bonus?' · includes 50 daily bonus':''}</p>${wasD?`<div class="chip">🔥 ${S.streak}-day streak</div>`:''}${nw.map(a=>`<div class="chip">${a[1]} ${a[2]} unlocked</div>`).join('')}<button class="cta" onclick="dbl(this)">Double XP · watch an ad</button><button class="ghost" onclick="home(1)">Back home</button></div>`}
+app.innerHTML=`<div class="res"><div class="hx"><div>score<b>${sc}/${n}</b></div></div><h2>${sc==n?'Flawless!':sc>=n/2?'Nice work':'Keep training'}</h2><p>+${g} XP${bonus?' · includes 50 daily bonus':''}</p>${wasD?`<div class="chip">🔥 ${S.streak}-day streak</div>`:''}${lvl()>l0?`<div class="chip">⬆ Level ${lvl()} · ${T[Math.min(4,(lvl()-1)/3|0)]}</div>`:''}${nw.map(a=>`<div class="chip">${a[1]} ${a[2]} unlocked</div>`).join('')}<button class="cta" onclick="dbl(this)">Double XP · watch an ad</button><button class="ghost" onclick="home(1)">Back home</button></div>`}
 async function dbl(b){if(await reward()){S.xp+=LG;LG=0;save();b.textContent='XP doubled ✓';b.disabled=1}}
 function stats(){bn(1);const ds=[...Array(7)].map((_,i)=>new Date(Date.now()-864e5*(6-i)).toLocaleDateString('en-CA')),mx=Math.max(20,...ds.map(d=>(S.hist[d]||{xp:0}).xp));
-app.innerHTML=`<div class="hd"><div class="br">Your stats</div></div><h3>XP · last 7 days</h3><div class="cb">${ds.map(d=>`<div><i style="height:${((S.hist[d]||{xp:0}).xp/mx)*100}%"></i>${new Date(d+'T12:00').toLocaleDateString('en',{weekday:'narrow'})}</div>`).join('')}</div><div class="st"><div><b>${lvl()}</b><span>Level</span></div><div><b>${S.xp}</b><span>Total XP</span></div><div><b>${S.total?Math.round(S.correct/S.total*100):0}%</b><span>Accuracy</span></div><div><b>${S.rounds}</b><span>Rounds played</span></div><div><b>${live()}</b><span>Current streak</span></div><div><b>${S.best}</b><span>Best streak</span></div></div>${nav('stats')}`}
+app.innerHTML=`<div class="hd"><div class="br">Your stats</div></div><h3>XP · last 7 days</h3><div class="cb">${ds.map(d=>`<div><i style="height:${((S.hist[d]||{xp:0}).xp/mx)*100}%"></i>${new Date(d+'T12:00').toLocaleDateString('en',{weekday:'narrow'})}</div>`).join('')}</div><div class="st"><div><b>${lvl()}</b><span>Level</span></div><div><b>${S.xp}</b><span>Total XP</span></div><div><b>${S.total?Math.round(S.correct/S.total*100):0}%</b><span>Accuracy</span></div><div><b>${S.rounds}</b><span>Rounds played</span></div><div><b>${live()}</b><span>Current streak</span></div><div><b>${S.best}</b><span>Best streak</span></div></div><p style="margin-top:18px;font-size:11px;color:var(--mut)">Ads: ${A?adStat:'web preview (no ads)'}</p>${nav('stats')}`}
 function trophy(){bn(1);app.innerHTML=`<div class="hd"><div class="br">Trophies</div></div>${AC.map(a=>`<div class="ac ${S.ach[a[0]]?'':'lk'}"><em>${a[1]}</em><div>${a[2]}<span>${a[3]}</span></div></div>`).join('')}${nav('trophy')}`}
 // ---------- BOOT
 $('#splg').innerHTML=L(92);$('#spn').innerHTML='HexaDaily'.split('').map((c,i)=>`<span style="animation-delay:${1.5+i*.06}s">${c}</span>`).join('');
-home();setTimeout(()=>{$('#sp').classList.add('out');adInit()},3000);setTimeout(()=>$('#sp').remove(),3700);
+PD=Math.min(2,(lvl()-1)/3|0);home();setTimeout(()=>{SPL=0;$('#sp').classList.add('out');bn(1)},3000);setTimeout(()=>$('#sp').remove(),3700);
 </script></body></html>
