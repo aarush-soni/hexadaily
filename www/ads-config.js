@@ -1,0 +1,1 @@
+window.ADCFG={test:false,banner:'ca-app-pub-2630987439326627/6183195469',inter:'ca-app-pub-2630987439326627/4952060181',reward:'ca-app-pub-2630987439326627/9821243486'};
