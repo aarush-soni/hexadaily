@@ -41,7 +41,7 @@ jobs:
           VN="${GITHUB_REF_NAME#v}"
           sed -Ei "s/versionCode[[:space:]]*=?[[:space:]]*[0-9]+/versionCode = ${{ github.run_number }}/;s/versionName[[:space:]]*=?[[:space:]]*\"[^\"]*\"/versionName = \"$VN\"/" android/app/build.gradle
       - name: Icon from your logo
-        run: '[ -f assets/icon.png ] && npx --yes @capacitor/assets generate --android --iconBackgroundColor "#0A0305" || true'
+        run: '[ -f assets/icon-only.png ] && npx --yes @capacitor/assets generate --android --iconBackgroundColor "#0A0305" || true'
       - run: npx cap sync android
       - name: Build (release-signed if KS_B64 secret exists, else fixed debug key)
         env:
