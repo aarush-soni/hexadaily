@@ -1,4 +1,4 @@
-name: Build APK and Release
+name: Build and Release
 on:
   push:
     tags: ['v*']
@@ -6,34 +6,67 @@ on:
 permissions:
   contents: write
 jobs:
-  apk:
+  list:
     runs-on: ubuntu-latest
+    outputs:
+      stores: ${{ steps.s.outputs.stores }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "stores=$(ls stores/*.env | xargs -n1 basename | sed 's/\.env$//' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        store: ${{ fromJson(needs.list.outputs.stores) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 20}
+        with: {node-version: 22}
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: 17}
+        with: {distribution: temurin, java-version: 21}
+      - name: Load store profile
+        run: |
+          set -a; . "stores/${{ matrix.store }}.env"; set +a
+          node -e "const f='./capacitor.config.json',c=require(f);c.appId=process.env.PACKAGE;require('fs').writeFileSync(f,JSON.stringify(c))"
+          echo "window.ADCFG={test:$([ "$TEST" = 1 ] && echo true || echo false),banner:'$BANNER',inter:'$INTER',reward:'$REWARD'};" > www/ads-config.js
+          echo "ADMOB_APP_ID=$ADMOB_APP_ID" >> "$GITHUB_ENV"
       - run: npm install
       - run: npx cap add android
-      - name: AdMob App ID
+      - name: Manifest and version
         run: |
-          APP_ID="${{ vars.ADMOB_APP_ID }}"
-          [ -z "$APP_ID" ] && APP_ID="ca-app-pub-3940256099942544~3347511713"
-          sed -i "s|</application>|<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$APP_ID\"/></application>|" android/app/src/main/AndroidManifest.xml
-      - name: App icon from your logo (optional)
-        run: '[ -f assets/icon.png ] && npx --yes @capacitor/assets generate --android --iconBackgroundColor "#0D0A1F" || true'
-      - name: Version and fixed signing key (so updates install over old versions)
-        run: |
+          sed -i "s|</application>|<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_APP_ID\"/></application>|" android/app/src/main/AndroidManifest.xml
           VN="${GITHUB_REF_NAME#v}"
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/;s/versionName \"1.0\"/versionName \"$VN\"/" android/app/build.gradle
-          mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
+          sed -Ei "s/versionCode[[:space:]]*=?[[:space:]]*[0-9]+/versionCode = ${{ github.run_number }}/;s/versionName[[:space:]]*=?[[:space:]]*\"[^\"]*\"/versionName = \"$VN\"/" android/app/build.gradle
+      - name: Icon from your logo
+        run: '[ -f assets/icon.png ] && npx --yes @capacitor/assets generate --android --iconBackgroundColor "#0A0305" || true'
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk HexaDaily.apk
+      - name: Build (release-signed if KS_B64 secret exists, else fixed debug key)
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: |
+          cd android; chmod +x gradlew
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; export KS_FILE="$RUNNER_TEMP/release.jks"
+            ./gradlew -I ../signing/sign.gradle assembleRelease bundleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../HexaDaily-${{ matrix.store }}.apk
+            cp app/build/outputs/bundle/release/app-release.aab ../HexaDaily-${{ matrix.store }}.aab
+          else
+            mkdir -p ~/.android && cp ../signing/debug.keystore ~/.android/debug.keystore
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../HexaDaily-${{ matrix.store }}.apk
+          fi
       - uses: actions/upload-artifact@v4
-        with: {name: HexaDaily-apk, path: HexaDaily.apk}
+        with: {name: 'build-${{ matrix.store }}', path: 'HexaDaily-*'}
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'build-*', merge-multiple: true, path: out}
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: HexaDaily.apk
+        with: {files: 'out/*'}

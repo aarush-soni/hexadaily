@@ -1,1 +1,1 @@
-{"appId":"com.hexadaily.app","appName":"HexaDaily","webDir":"www","backgroundColor":"#0D0A1F"}
+{"appId": "com.hexadaily.app", "appName": "HexaDaily", "webDir": "www", "backgroundColor": "#0A0305", "plugins": {"SystemBars": {"style": "DARK"}}}
